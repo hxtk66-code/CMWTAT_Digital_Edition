@@ -767,12 +767,7 @@ namespace CMWTAT_DIGITAL
 
         private void CheckWindowsCore()
         {
-            if (SystemEdition.ToLower().IndexOf("core") == -1)
-            {
-                upgradefullbtn.IsEnabled = false;
-                upgradefullbtn.Visibility = Visibility.Collapsed;
-                this.Height -= 65;
-            }
+            // Keep the "Upgrade to full version of Windows" button visible on all editions.
         }
 
         private void CheckWindows24H2()
