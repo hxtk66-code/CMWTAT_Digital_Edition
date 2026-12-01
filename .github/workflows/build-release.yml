@@ -1,0 +1,70 @@
+name: Build Windows EXE and Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/build-release.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+        with:
+          vs-version: '2022'
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore CMWTAT_DIGITAL.sln -PackagesDirectory packages -NonInteractive -Verbosity quiet
+
+      - name: Build WPF app (Release)
+        run: >
+          msbuild CMWTAT_DIGITAL/CMWTAT_DIGITAL.csproj
+          /p:Configuration=Release
+          /p:Platform=AnyCPU
+          /p:TargetFrameworkVersion=v4.6.2
+          /p:TargetPlatformVersion=10.0.19041.0
+          /m
+          /verbosity:minimal
+
+      - name: Prepare release assets
+        id: meta
+        shell: pwsh
+        run: |
+          $src = "CMWTAT_DIGITAL/bin/Release"
+          if (-not (Test-Path "$src/CMWTAT_DIGITAL.exe")) { throw "Build output not found: $src/CMWTAT_DIGITAL.exe" }
+          $tag = "ci-$env:GITHUB_RUN_NUMBER"
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "$src/CMWTAT_DIGITAL.exe" "dist/CMWTAT_Digital_Release_$tag.exe" -Force
+          Compress-Archive -Path "$src/*" -DestinationPath "dist/CMWTAT_Digital_Release_$tag.zip" -Force
+          Get-ChildItem dist | Select-Object Name, Length
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CMWTAT-Digital-${{ steps.meta.outputs.tag }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: CMWTAT Digital CI Build ${{ steps.meta.outputs.tag }}
+          files: |
+            dist/*.exe
+            dist/*.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true
